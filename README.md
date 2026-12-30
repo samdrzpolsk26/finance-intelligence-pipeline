@@ -1,95 +1,58 @@
-┌─────────────────────────────────────────────────────────────────────┐
-│                    FINANCE INTELLIGENCE PIPELINE                    │
-│                                                                     │
-│  ┌──────────┐    ┌──────────────┐    ┌─────────────────────────┐   │
-│  │ PDF Bank │───▶│  Ingestion   │───▶│  MySQL Staging Layer    │   │
-│  │  Export  │    │ (pdfplumber) │    │  (raw_transactions)     │   │
-│  └──────────┘    └──────────────┘    └────────────┬────────────┘   │
-│                                                    │                 │
-│                                         ┌──────────▼────────────┐   │
-│                                         │   Transform Layer     │   │
-│                                         │  - Smart Categorizer  │   │
-│                                         │  - Feature Engineering│   │
-│                                         │  - Deduplication      │   │
-│                                         └──────────┬────────────┘   │
-│                                                    │                 │
-│                                         ┌──────────▼────────────┐   │
-│                                         │   MySQL Data Mart     │   │
-│                                         │  - fact_transactions  │   │
-│                                         │  - dim_categories     │   │
-│                                         │  - agg_monthly_spending│   │
-│                                         └────┬───────────┬──────┘   │
-│                                              │           │          │
-│                                   ┌──────────▼──┐  ┌─────▼──────────┐│
-│                                   │  EDA Engine │  │  ML Predictor  ││
-│                                   │  + Reports  │  │  XGBoost +     ││
-│                                   │  + Power BI │  │  Prophet SHAP  ││
-│                                   └─────────────┘  └────────────────┘│
-│                                                                     │
-│              ┌─────────────────────────────────────────────┐        │
-│              │   APScheduler — Fully Automated             │        │
-│              └─────────────────────────────────────────────┘        │
-└─────────────────────────────────────────────────────────────────────┘
-```[reference:4]
+# Finance Intelligence Pipeline — PDF to Warehouse to Forecast
+
+> **Problem:** financial data arrives as PDFs, exports and spreadsheets; reporting from them by hand is slow, error-prone and never up to date.
+>
+> **For whom:** finance, operations and BI teams that need a repeatable pipeline from messy source documents to clean tables, dashboards and forecasts.
+>
+> **What this demonstrates:** end-to-end data engineering — PDF parsing (pdfplumber), idempotent ingestion, a MySQL staging + data-mart model, rule-based categorisation, feature engineering, XGBoost classification and Prophet forecasting, scheduled with APScheduler.
+>
+> **Privacy note:** run this only on **your own data or sample data**. Never commit real bank statements, credentials or personal financial records to a repository; use `.env` locally (see `.env.example`). This portfolio repo does not publish anyone's real banking data.
+>
+> **Hire me on Fiverr** — data / Power BI packages from **150 USD**: https://www.fiverr.com/samrdzv1/design-clean-and-interactive-power-bi-dashboards-for-your-business
 
 ---
 
-## ✨ Features
+## Architecture
 
-### 📄 Intelligent PDF Parsing
-- Regex-powered parser tuned to Erste Bank Poland statement format[reference:5]
-- Handles multi-line merchant names and Polish characters (UTF-8)[reference:6]
-- Differentiates: BLIK payments, VISA card transactions, transfers, salary, refunds[reference:7]
-- Idempotent ingestion — no duplicates on re-run[reference:8]
+```
+PDF export ──▶ Ingestion (pdfplumber) ──▶ MySQL staging (raw_transactions)
+                                              │
+                                   Transform: categoriser, features, dedup
+                                              │
+                                   MySQL data mart (fact + dimensions + monthly aggregates)
+                                              │
+                          EDA / reports / Power BI        XGBoost + Prophet forecasting
+```
 
-### 🗄️ Two-Layer MySQL Data Warehouse
-- **Staging layer**: Raw, untransformed data for auditability and re-processing[reference:9]
-- **Data Mart layer**: Clean, categorized, feature-rich tables ready for BI tools[reference:10]
-- Stored procedures for incremental loads[reference:11]
-- Full referential integrity with foreign keys[reference:12]
+## Features
 
-### 🏷️ Smart Transaction Categorizer
-- 14 spending categories mapped from 80+ known Polish merchants[reference:13]
-- Regex-based fallback for unknown merchants[reference:14]
-- Extensible merchant dictionary (`config/merchants.py`)[reference:15][reference:16]
+- Regex-based PDF statement parser with UTF-8 / Polish character handling and multi-line merchant names
+- Idempotent ingestion — re-running does not create duplicates
+- Star-style MySQL model (`fact_transactions`, `dim_categories`, monthly spending aggregates) ready for Power BI
+- XGBoost transaction classification and Prophet cash-flow forecasting
+- Tests, SQL scripts, notebooks and docs included; scheduled runs via APScheduler
 
-### 📊 EDA Engine
-- 12 automated visualizations saved to `reports/figures/`[reference:17]
-- Monthly spending trends, category breakdowns, daily heatmaps[reference:18]
-- Spending velocity analysis, income vs expense curves[reference:19]
-- Power BI `.pbix` connection guide included[reference:20]
+## Project structure
 
-### 🤖 ML Spending Predictor
-- **Prophet**: Time series decomposition — trend, weekly, monthly seasonality[reference:21]
-- **XGBoost**: Category-level regression with lag features[reference:22]
-- **SHAP**: Feature explainability for every prediction[reference:23]
-- Model serialization to `models/` with versioning[reference:24]
+```
+config/  docs/  notebooks/  sql/  src/  tests/
+.env.example  pipeline.py  requirements.txt
+```
 
-### ⚙️ Full Automation
-- APScheduler-based scheduler (configurable: daily / weekly)[reference:25]
-- Watches a target folder for new PDFs and auto-processes[reference:26]
-- Sends optional email summary (SMTP configurable)[reference:27]
-- Logs everything to `outputs/pipeline.log`[reference:28]
+## Quick start
 
----
+```bash
+git clone https://github.com/samdrzpolsk26/finance-intelligence-pipeline.git
+cd finance-intelligence-pipeline
+cp .env.example .env   # your local MySQL credentials — never commit .env
+pip install -r requirements.txt
+python pipeline.py
+```
 
-## 🛠️ Tech Stack
+## Stack
 
-| Layer | Technology | Why |
-|-------|------------|-----|
-| PDF Parsing | `pdfplumber` | Superior text extraction with coordinate awareness[reference:29] |
-| Data Storage | `MySQL 8.0` | Production-grade relational DB, Power BI native connector[reference:30] |
-| ORM / Queries | `SQLAlchemy` + raw SQL | Best of both worlds — ORM for CRUD, raw SQL for analytics[reference:31] |
-| Data Processing | `pandas`, `numpy` | Industry standard for tabular data[reference:32] |
-| ML - Time Series | `Prophet` | Handles seasonality, holidays naturally[reference:33] |
-| ML - Regression | `XGBoost` | Best-in-class for tabular features[reference:34] |
-| Explainability | `SHAP` | Model transparency, not black boxes[reference:35] |
-| Visualization | `matplotlib`, `seaborn` | Publication-quality static charts[reference:36] |
-| Scheduling | `APScheduler` | Lightweight, Pythonic cron-like scheduler[reference:37] |
-| Config | `python-dotenv` | 12-factor app compliance[reference:38] |
+Python · pdfplumber · MySQL · SQL · XGBoost · Prophet · pandas · Power BI-ready modelling
 
-For a complete list of dependencies, see [`requirements.txt`](requirements.txt)[reference:39].
+## Hire me
 
----
-
-## 📁 Project Structure
+Need a pipeline like this for your invoices, statements, exports or operational files — ending in a clean dashboard? **Packages from 150 USD on Fiverr:** https://www.fiverr.com/samrdzv1/design-clean-and-interactive-power-bi-dashboards-for-your-business
